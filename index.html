@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Snowball Battle: Was vs Were</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;700&display=swap');
+
+        body {
+            font-family: 'Nunito', sans-serif;
+            background: radial-gradient(circle at center, #bfdbfe 0%, #60a5fa 100%);
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+            cursor: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="%23000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>') 16 16, crosshair;
+        }
+
+        /* --- ЭФФЕКТ ТРЯСКИ ЭКРАНА --- */
+        .shake-screen {
+            animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-4px, 1px, 0); }
+            20%, 80% { transform: translate3d(6px, -2px, 0); }
+            30%, 50%, 70% { transform: translate3d(-8px, 4px, 0); }
+            40%, 60% { transform: translate3d(8px, -4px, 0); }
+        }
+
+        /* --- СНЕЖНЫЕ УКРЫТИЯ (Сугробы) --- */
+        .snow-spot {
+            position: absolute;
+            width: 140px;
+            height: 80px;
+        }
+
+        .snow-mound {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 60%;
+            background: linear-gradient(to bottom, #ffffff 0%, #e0f2fe 100%);
+            border-radius: 50% 50% 10% 10%;
+            box-shadow: 0 4px 15px rgba(30, 58, 138, 0.2), inset 0 -5px 10px rgba(0,0,0,0.05);
+            z-index: 20;
+        }
+        
+        .snowman-wrapper {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            opacity: 0;
+            transition: bottom 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.5s ease-out;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            pointer-events: none;
+        }
+
+        .snow-spot.active .snowman-wrapper {
+            bottom: 55px;
+            opacity: 1;
+            pointer-events: auto;
+            cursor: pointer;
+        }
+
+        .snowman-body {
+            font-size: 65px;
+            filter: drop-shadow(0 2px 5px rgba(0,0,0,0.2));
+            transition: transform 0.1s;
+        }
+
+        .snowman-wrapper:active .snowman-body {
+            transform: scale(0.95);
+        }
+
+        .snowman-sign {
+            background: #fff;
+            border: 3px solid #2563eb;
+            color: #1e3a8a;
+            padding: 4px 12px;
+            border-radius: 10px;
+            font-family: 'Fredoka One', cursive;
+            font-size: 20px;
+            margin-bottom: -18px;
+            z-index: 11;
+            transform: rotate(-5deg);
+        }
+        
+        .snowman-wrapper[data-type="were"] .snowman-sign {
+            border-color: #db2777;
+            color: #831843;
+            transform: rotate(5deg);
+        }
+
+        /* --- ЭФФЕКТЫ УДАРА --- */
+        .incoming-snowball {
+            position: fixed;
+            top: 50%; left: 50%;
+            width: 20px; height: 20px;
+            background: radial-gradient(circle at 30% 30%, #fff, #cbd5e1);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 90;
+            opacity: 0;
+            animation: snowballAttack 0.6s ease-in forwards;
+        }
+
+        @keyframes snowballAttack {
+            0% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+            10% { opacity: 1; }
+            95% { transform: translate(-50%, -50%) scale(20); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(25); opacity: 0; }
+        }
+
+        .player-throw {
+            position: fixed;
+            width: 120px; height: 120px;
+            background: radial-gradient(circle at 30% 30%, #ffffff, #dbeafe);
+            border-radius: 50%;
+            z-index: 100;
+            pointer-events: none;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+            transition: all 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+        }
+
+        .impact-puff {
+            position: absolute;
+            width: 100px;
+            height: 100px;
+            background: radial-gradient(circle, rgba(255,255,255,1) 0%, rgba(255,255,255,0) 70%);
+            border-radius: 50%;
+            transform: translate(-50%, -50%) scale(0.5);
+            z-index: 101;
+            pointer-events: none;
+            animation: puffExpand 0.3s ease-out forwards;
+        }
+
+        @keyframes puffExpand {
+            0% { transform: translate(-50%, -50%) scale(0.5); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(1.5); opacity: 0; }
+        }
+
+        .screen-crack-item {
+            position: fixed;
+            width: 200px;
+            height: 200px;
+            z-index: 92;
+            pointer-events: none;
+            opacity: 0;
+            transform: scale(0.8) rotate(var(--rot));
+            transition: opacity 0.1s;
+            mix-blend-mode: screen;
+        }
+        .screen-crack-item.visible {
+            opacity: 0.9;
+            transform: scale(1) rotate(var(--rot));
+        }
+
+        .splat-mark {
+            position: fixed;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%) scale(1);
+            width: 90vw; height: 90vh;
+            z-index: 91;
+            pointer-events: none;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 2.5s ease-in, visibility 2.5s;
+        }
+        
+        .splat-mark.visible {
+            visibility: visible;
+            opacity: 0.95;
+            transition: none; 
+            animation: splatPop 0.05s ease-out forwards;
+        }
+        
+        @keyframes splatPop {
+            from { transform: translate(-50%, -50%) scale(0.8); }
+            to { transform: translate(-50%, -50%) scale(1); }
+        }
+
+        .blue-particle {
+            position: fixed;
+            color: #3b82f6;
+            font-size: 24px;
+            font-weight: bold;
+            z-index: 95;
+            pointer-events: none;
+            user-select: none;
+            animation: particleFly 1s ease-out forwards;
+        }
+        @keyframes particleFly {
+            0% { transform: translate(0, 0) scale(1) rotate(0deg); opacity: 1; }
+            100% { transform: translate(var(--tx), var(--ty)) scale(0) rotate(180deg); opacity: 0; }
+        }
+
+        /* UI */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(8px);
+            border-radius: 20px;
+            border: 4px solid #fff;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+        }
+        .hidden { display: none !important; }
+        .grade-5 { color: #22c55e; } .grade-4 { color: #3b82f6; } .grade-3 { color: #eab308; } .grade-2 { color: #ef4444; }
+
+        .top-controls {
+            position: fixed; top: 15px; right: 15px; z-index: 100;
+            display: flex; gap: 10px; align-items: center;
+        }
+
+        .btn-control {
+            background: white; padding: 8px 12px; border-radius: 30px;
+            display: flex; align-items: center; gap: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            cursor: pointer; transition: 0.2s;
+        }
+        .btn-control:hover { background: #f0f9ff; }
+
+        /* Таймер */
+        #timer-container {
+            background: #e5e7eb;
+            width: 100%;
+            height: 100%;
+            border-radius: 999px;
+            overflow: hidden;
+            position: relative;
+        }
+        #timer {
+            height: 100%;
+            width: 100%;
+        }
+        .timer-frozen {
+            background: repeating-linear-gradient(45deg, #a5f3fc, #a5f3fc 10px, #67e8f9 10px, #67e8f9 20px);
+            box-shadow: 0 0 10px #22d3ee;
+        }
+        .timer-melting {
+            background: #3b82f6;
+            transition: width 10s linear; 
+        }
+
+        .btn-locked {
+            background: #9ca3af !important;
+            cursor: not-allowed;
+            transform: none !important;
+            box-shadow: none !important;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.5s ease-out forwards;
+        }
+
+        /* Для кнопки полноэкранного режима с левой стороны */
+        .btn-fullscreen {
+            position: fixed; top: 15px; left: 15px; z-index: 100;
+            background: white; width: 40px; height: 40px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            cursor: pointer; transition: 0.2s; color: #3b82f6;
+        }
+        .btn-fullscreen:hover { background: #f0f9ff; transform: scale(1.1); }
+
+    </style>
+</head>
+<body id="game-body">
+
+    <script>
+        (function() {
+            // Добавлены 'localhost' и '' для возможности локального тестирования
+            const allowedDomains = ['stepik.org', 'welcome.stepik.org', 'localhost', '127.0.0.1', ''];
+            const referrer = document.referrer;
+            const isInsideStepik = allowedDomains.some(domain => referrer.includes(domain)) || window.location.hostname === '' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+            
+            if (!isInsideStepik) {
+                document.body.innerHTML = `
+                    <div style="background:#000; color:#fff; height:100vh; display:flex;
+                                flex-direction:column; align-items:center; justify-content:center;
+                                font-family:sans-serif; text-align:center; padding:20px;">
+                        <h1>⛔️ Доступ ограничен</h1>
+                        <p>Эта игра — часть платного курса. <br>
+                        Пожалуйста, вернитесь к обучению на Stepik.</p>
+                        <a href="https://stepik.org" style="color:#4ade80;">Перейти к курсу</a>
+                    </div>`;
+                window.stop();
+            }
+        })();
+    </script>
+
+    <audio id="bgMusic" loop>
+        <source src="https://george-stone-pax.github.io/gamesnew/My_music1.mp3" type="audio/mpeg">
+    </audio>
+    <audio id="sfxRight">
+        <source src="https://george-stone-pax.github.io/my-game-assets/rightanswer-95219.mp3" type="audio/mpeg">
+    </audio>
+    <audio id="sfxWrong">
+        <source src="https://george-stone-pax.github.io/my-game-assets/dodgeball.mp3" type="audio/mpeg">
+    </audio>
+
+    <div class="btn-fullscreen" onclick="toggleFullScreen()">
+        <i class="fas fa-expand text-xl"></i>
+    </div>
+
+    <div class="top-controls">
+        <div class="btn-control">
+            <i class="fas fa-volume-up text-blue-500"></i>
+            <input type="range" id="volumeSlider" min="0" max="1" step="0.1" value="1.0" class="w-20 accent-blue-500">
+        </div>
+    </div>
+
+    <div id="snow-bg" class="fixed inset-0 pointer-events-none"></div>
+
+    <div id="app" class="relative w-full h-full flex flex-col items-center justify-center">
+
+        <div id="damage-layer" class="fixed inset-0 pointer-events-none z-50 overflow-hidden">
+            <div id="splat" class="splat-mark">
+                <svg viewBox="0 0 200 200" width="100%" height="100%">
+                    <path fill="#ffffff" d="M96.7,28.2c-15.6-7.8-32.9-2.9-45.6,8.7C37.8,49.1,38.6,67.3,27,81c-8.5,10-24.1,10.6-25.9,23.8c-1.6,11.8,9.7,22.1,17.4,31.2c7.3,8.6,12.7,20,23.6,23.6c13.7,4.5,28.8-3.4,42.8-6.9c12.3-3.1,25.6-4.5,36.5,2.1c11.3,6.8,19.3,19.5,32.5,21.5c14.6,2.2,28.4-9.3,31.6-23.7c2.6-11.8-4.4-22.9-5.1-34.9c-0.6-10.7,5.5-21,2.8-31.5c-3.5-13.6-18.4-20.9-31.1-26.6C137.9,52,125,41.4,111.4,36.5C106.6,34.8,101.6,30.6,96.7,28.2z" style="filter: drop-shadow(0 0 10px rgba(135, 206, 250, 0.8));"/>
+                </svg>
+            </div>
+            <div id="cracks-container" class="w-full h-full absolute inset-0"></div>
+        </div>
+
+        <div id="play-area" class="absolute inset-0 w-full h-full overflow-hidden"></div>
+
+        <div id="start-screen" class="glass-panel p-8 text-center max-w-md z-50 animate-[bounceIn_0.8s] w-[90%] md:w-auto">
+            <h1 class="text-5xl font-['Fredoka_One'] text-blue-600 mb-2 drop-shadow-sm">SNOW BATTLE</h1>
+            <h2 class="text-2xl text-blue-400 mb-6 font-bold">Was vs Were</h2>
+            
+            <div class="space-y-4">
+                <button onclick="showTheory()" class="w-full bg-indigo-100 hover:bg-indigo-200 text-indigo-700 font-bold py-3 rounded-full shadow transition border-2 border-indigo-200">
+                    <i class="fas fa-book-open mr-2"></i> ТЕОРИЯ (Was/Were)
+                </button>
+
+                <button id="btn-start" onclick="checkStartGame()" class="w-full bg-gradient-to-r from-gray-400 to-gray-500 text-white font-bold py-4 rounded-full shadow-lg transition btn-locked relative">
+                    <span id="lock-icon"><i class="fas fa-lock mr-2"></i></span> НАЧАТЬ ИГРУ
+                </button>
+                <p id="lock-msg" class="text-xs text-gray-500 mt-1">Изучи теорию, чтобы открыть игру!</p>
+            </div>
+        </div>
+
+        <div id="theory-screen" class="hidden glass-panel p-6 max-w-2xl z-50 w-[95%] h-[85vh] flex flex-col animate-fade-in">
+            <div class="flex justify-between items-center mb-4 border-b pb-2 border-blue-200">
+                <h2 class="text-3xl font-bold text-blue-700 font-['Fredoka_One']">Правила игры</h2>
+                <i class="fas fa-snowflake text-blue-300 text-2xl"></i>
+            </div>
+            
+            <div class="flex-1 overflow-y-auto pr-2 space-y-6 text-left text-gray-700">
+                <div class="bg-blue-50 p-4 rounded-xl border-l-4 border-blue-500">
+                    <h3 class="text-xl font-bold text-blue-600 mb-2">WAS (Был/Была/Было)</h3>
+                    <p class="mb-2">Используем, когда говорим про <span class="font-bold text-blue-800">ОДНОГО</span> человека или предмет (кроме "ты/вы").</p>
+                    <ul class="list-disc pl-5 space-y-1">
+                        <li><span class="font-bold">I</span> was (Я был)</li>
+                        <li><span class="font-bold">He</span> was (Он был)</li>
+                        <li><span class="font-bold">She</span> was (Она была)</li>
+                        <li><span class="font-bold">It</span> was (Оно было)</li>
+                    </ul>
+                    <p class="text-sm text-gray-500 mt-2 italic">Пример: The cat <b>was</b> hungry.</p>
+                </div>
+
+                <div class="bg-pink-50 p-4 rounded-xl border-l-4 border-pink-500">
+                    <h3 class="text-xl font-bold text-pink-600 mb-2">WERE (Были)</h3>
+                    <p class="mb-2">Используем для <span class="font-bold text-pink-800">МНОЖЕСТВЕННОГО</span> числа и слова <span class="font-bold">YOU</span>.</p>
+                    <ul class="list-disc pl-5 space-y-1">
+                        <li><span class="font-bold">We</span> were (Мы были)</li>
+                        <li><span class="font-bold">You</span> were (Ты был / Вы были)</li>
+                        <li><span class="font-bold">They</span> were (Они были)</li>
+                    </ul>
+                    <p class="text-sm text-gray-500 mt-2 italic">Пример: We <b>were</b> happy.</p>
+                </div>
+                
+                <div class="text-center p-2">
+                    <p class="font-bold text-gray-600">Запомни: <br>Один = Was <br>Много + You = Were</p>
+                </div>
+            </div>
+
+            <button onclick="closeTheory()" class="mt-4 w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-lg transition">
+                ВЕРНУТЬСЯ В МЕНЮ
+            </button>
+        </div>
+
+        <div id="game-intro" class="hidden glass-panel p-8 text-center max-w-md z-50 w-[90%] animate-fade-in">
+            <h2 class="text-2xl md:text-3xl font-['Fredoka_One'] text-blue-600 mb-4 leading-tight">Игра в снежки со снеговиками</h2>
+            
+            <div class="text-left bg-white/60 p-5 rounded-xl mb-6 text-gray-700 shadow-inner">
+                <div class="flex items-start gap-3 mb-3">
+                    <div class="bg-blue-100 p-2 rounded-full text-blue-600"><i class="fas fa-question"></i></div>
+                    <p class="text-sm mt-1">Прочитай предложение и выбери правильное слово: <b>Was</b> или <b>Were</b>.</p>
+                </div>
+                <div class="flex items-start gap-3 mb-3">
+                    <div class="bg-blue-100 p-2 rounded-full text-blue-600"><i class="fas fa-clock"></i></div>
+                    <p class="text-sm mt-1"><b>Первые 5 секунд</b> (лед) - думай, снеговики прячутся.</p>
+                </div>
+                <div class="flex items-start gap-3 mb-3">
+                    <div class="bg-blue-100 p-2 rounded-full text-blue-600"><i class="fas fa-bullseye"></i></div>
+                    <p class="text-sm mt-1">Когда лед растает, снеговики выпрыгнут. <b>Бросай снежок</b> в правильного!</p>
+                </div>
+                <div class="flex items-start gap-3">
+                    <div class="bg-red-100 p-2 rounded-full text-red-600"><i class="fas fa-shield-alt"></i></div>
+                    <p class="text-sm mt-1 font-bold text-red-600">Не ошибись, иначе они разобьют твой экран!</p>
+                </div>
+            </div>
+
+            <button onclick="startBattle()" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-4 rounded-full shadow-lg transform transition hover:scale-105 text-xl">
+                ПОЕХАЛИ! <i class="fas fa-play ml-2"></i>
+            </button>
+        </div>
+
+        <div id="hud" class="hidden absolute top-4 w-full px-4 flex justify-between items-start z-40 pointer-events-none">
+            <div class="bg-white/90 px-4 py-2 rounded-full shadow-md font-bold text-blue-600 border-2 border-blue-100 flex items-center gap-2">
+                <i class="fas fa-star text-yellow-400"></i> <span id="score">0</span>
+            </div>
+            <div class="glass-panel px-6 py-4 max-w-lg w-full text-center relative pointer-events-auto">
+                <div id="question" class="text-2xl md:text-3xl font-bold text-gray-800 font-['Fredoka_One'] min-h-[40px]">Loading...</div>
+                <div class="absolute bottom-0 left-0 h-3 bg-gray-200 w-full rounded-b-xl overflow-hidden">
+                    <div id="timer-container">
+                        <div id="timer"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="w-16"></div> 
+        </div>
+
+        <div id="explanation-modal" class="fixed inset-0 z-[100] bg-black/60 hidden flex items-center justify-center p-4 backdrop-blur-sm">
+            <div class="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl animate-[fadeIn_0.3s] text-center border-4 border-red-200">
+                <div class="text-red-500 text-5xl mb-4"><i class="fas fa-times-circle"></i></div>
+                <h3 class="text-2xl font-bold text-gray-800 mb-4 font-['Fredoka_One']">Ой, ошибка!</h3>
+                <p id="expl-text" class="text-lg text-gray-700 mb-6 bg-red-50 p-4 rounded-xl border border-red-100"></p>
+                <button onclick="closeExplanation()" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 rounded-xl shadow-lg transition text-xl">
+                    Понятно, дальше! <i class="fas fa-arrow-right ml-2"></i>
+                </button>
+            </div>
+        </div>
+
+        <div id="results-screen" class="hidden glass-panel p-8 text-center max-w-md z-50 w-[90%] md:w-auto">
+            <h2 class="text-3xl font-bold text-gray-800 mb-2">Битва завершена!</h2>
+            <div class="flex justify-center gap-4 mb-4 text-xl">
+                <div class="text-green-600 font-bold">Верно: <span id="res-correct">0</span></div>
+                <div class="text-blue-600 font-bold">Всего: <span id="res-total">0</span></div>
+            </div>
+            <div class="bg-blue-50 p-4 rounded-xl mb-6">
+                <div class="text-xs uppercase text-gray-500 font-bold">Оценка</div>
+                <div id="final-grade" class="text-7xl font-['Fredoka_One'] my-2">5</div>
+            </div>
+
+            <div id="secret-word-container" class="hidden mb-6 w-full">
+                <button onclick="revealSecret()" id="btn-secret" class="w-full bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white font-bold py-3 rounded-xl shadow-lg transform transition hover:scale-105 border-2 border-purple-300">
+                    <i class="fas fa-gift mr-2"></i> Показать СЕКРЕТНОЕ СЛОВО
+                </button>
+                <div id="secret-word-display" class="hidden text-2xl font-bold text-purple-800 bg-purple-100 py-3 px-4 rounded-xl border-2 border-purple-400 font-['Fredoka_One'] shadow-inner animate-[fadeIn_0.5s]">
+                    Spoon - Ложка 🥄
+                </div>
+            </div>
+
+            <div class="grid gap-3">
+                <button onclick="toggleCriteria()" class="bg-white border-2 border-gray-200 hover:bg-gray-50 text-gray-600 font-bold py-2 rounded-xl">
+                    Критерии оценки
+                </button>
+                <button onclick="location.reload()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-lg">
+                    В меню
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="criteria-modal" class="fixed inset-0 z-[100] bg-black/60 hidden flex items-center justify-center p-4 backdrop-blur-sm" onclick="toggleCriteria()">
+        <div class="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl animate-[fadeIn_0.3s]" onclick="event.stopPropagation()">
+            <div class="flex justify-between items-center mb-4 border-b pb-2">
+                <h3 class="text-xl font-bold">Критерии</h3>
+                <button onclick="toggleCriteria()" class="text-gray-400 hover:text-black text-2xl">&times;</button>
+            </div>
+            <div class="space-y-2">
+                <div class="flex justify-between p-2 bg-green-50 rounded text-green-700 font-bold"><span>5</span><span>100-85%</span></div>
+                <div class="flex justify-between p-2 bg-blue-50 rounded text-blue-700 font-bold"><span>4</span><span>84-70%</span></div>
+                <div class="flex justify-between p-2 bg-yellow-50 rounded text-yellow-700 font-bold"><span>3</span><span>69-50%</span></div>
+                <div class="flex justify-between p-2 bg-red-50 rounded text-red-700 font-bold"><span>2</span><span>< 50%</span></div>
+            </div>
+        </div>
+    </div>
+
+    <svg style="display:none">
+        <defs>
+            <g id="crack-template">
+                <filter id="crack-glow-temp">
+                    <feGaussianBlur stdDeviation="1.5" result="blur" />
+                    <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                </filter>
+                <path d="M100 100 L50 20 M100 100 L150 30 M100 100 L180 120 M100 100 L140 180 M100 100 L60 170 M100 100 L20 120" stroke="rgba(255,255,255,0.85)" stroke-width="3" fill="none" filter="url(#crack-glow-temp)"/>
+                <path d="M60 40 L80 60 M140 40 L120 60" stroke="rgba(255,255,255,0.6)" stroke-width="2" />
+                <path d="M100 100 L100 100" stroke="white" stroke-width="5" stroke-linecap="round"/>
+            </g>
+        </defs>
+    </svg>
+
+    <script>
+        // Защита от скролла при нажатии стрелок и пробела
+        window.addEventListener("keydown", function(e) {
+            if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight", " "].indexOf(e.key) > -1) {
+                e.preventDefault();
+            }
+        }, false);
+
+        // Полноэкранный режим
+        function toggleFullScreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(err => {
+                    console.log(`Error: ${err.message}`);
+                });
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                }
+            }
+        }
+
+        // Data с добавленными объяснениями
+        const questions = [
+            { t: "I ___ happy yesterday.", a: "was", expl: "Используем <b>was</b>, потому что <b>I</b> (Я) — это единственное число." },
+            { t: "We ___ at the park.", a: "were", expl: "Используем <b>were</b>, потому что <b>We</b> (Мы) — это множественное число." },
+            { t: "It ___ sunny.", a: "was", expl: "Используем <b>was</b>, потому что <b>It</b> (Оно) — это единственное число." },
+            { t: "They ___ playing.", a: "were", expl: "Используем <b>were</b>, потому что <b>They</b> (Они) — это множественное число." },
+            { t: "She ___ tired.", a: "was", expl: "Используем <b>was</b>, потому что <b>She</b> (Она) — это единственное число." },
+            { t: "You ___ late!", a: "were", expl: "Со словом <b>You</b> (Ты/Вы) всегда используется <b>were</b>." },
+            { t: "The cat ___ hungry.", a: "was", expl: "Используем <b>was</b>, потому что <b>The cat</b> (Кот) — это единственное число." },
+            { t: "Birds ___ singing.", a: "were", expl: "Используем <b>were</b>, потому что <b>Birds</b> (Птицы) — это множественное число." },
+            { t: "He ___ a teacher.", a: "was", expl: "Используем <b>was</b>, потому что <b>He</b> (Он) — это единственное число." },
+            { t: "We ___ friends.", a: "were", expl: "Используем <b>were</b>, потому что <b>We</b> (Мы) — это множественное число." },
+            { t: "My mom ___ at work.", a: "was", expl: "Используем <b>was</b>, потому что <b>My mom</b> (Моя мама) — это единственное число." },
+            { t: "The dogs ___ barking.", a: "were", expl: "Используем <b>were</b>, потому что <b>The dogs</b> (Собаки) — это множественное число." }
+        ];
+
+        const snowbankPositions = [
+            { l: 5, b: 35, z: 15 },
+            { l: 25, b: 10, z: 25 },
+            { l: 50, b: 40, z: 14 },
+            { l: 75, b: 15, z: 25 },
+            { l: 88, b: 45, z: 12 },
+            { l: 15, b: 55, z: 10 },
+            { l: 60, b: 5, z: 30 } 
+        ];
+
+        let state = {
+            score: 0,
+            qIdx: 0,
+            list: [],
+            timer: null,
+            iceTimer: null,
+            active: false,
+            theoryRead: false
+        };
+
+        const DELAY_TIME = 5000; 
+        const ANSWER_TIME = 10000; 
+
+        const bgMusic = document.getElementById('bgMusic');
+        const sfxRight = document.getElementById('sfxRight');
+        const sfxWrong = document.getElementById('sfxWrong');
+
+        document.getElementById('volumeSlider').addEventListener('input', (e) => {
+            const vol = e.target.value;
+            bgMusic.volume = vol;
+            sfxRight.volume = vol;
+            sfxWrong.volume = vol;
+        });
+
+        function playSound(audioEl) {
+            try {
+                if(audioEl.readyState >= 1) audioEl.currentTime = 0;
+                const p = audioEl.play();
+                if(p !== undefined) p.catch(() => {});
+            } catch(e) {}
+        }
+
+        function showTheory() {
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('theory-screen').classList.remove('hidden');
+            state.theoryRead = true;
+        }
+
+        function closeTheory() {
+            document.getElementById('theory-screen').classList.add('hidden');
+            document.getElementById('start-screen').classList.remove('hidden');
+            
+            if (state.theoryRead) {
+                const btn = document.getElementById('btn-start');
+                btn.classList.remove('btn-locked', 'from-gray-400', 'to-gray-500');
+                btn.classList.add('from-blue-500', 'to-indigo-500', 'hover:scale-105', 'hover:shadow-xl');
+                document.getElementById('lock-icon').innerHTML = '';
+                document.getElementById('lock-msg').classList.add('hidden');
+            }
+        }
+
+        function checkStartGame() {
+            if (!state.theoryRead) return; 
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-intro').classList.remove('hidden');
+        }
+
+        function initScene() {
+            const area = document.getElementById('play-area');
+            area.innerHTML = '';
+            
+            snowbankPositions.forEach((pos, idx) => {
+                const spot = document.createElement('div');
+                spot.className = 'snow-spot';
+                spot.id = `spot-${idx}`;
+                spot.style.left = pos.l + '%';
+                spot.style.bottom = pos.b + '%';
+                spot.style.zIndex = pos.z;
+
+                const mound = document.createElement('div');
+                mound.className = 'snow-mound';
+                spot.appendChild(mound);
+
+                const wrapper = document.createElement('div');
+                wrapper.className = 'snowman-wrapper';
+                spot.appendChild(wrapper);
+
+                area.appendChild(spot);
+            });
+
+            const bg = document.getElementById('snow-bg');
+            bg.innerHTML = '';
+            for(let i=0; i<30; i++) {
+                const f = document.createElement('div');
+                f.innerHTML = '❄';
+                f.style.position = 'absolute';
+                f.style.color = 'white';
+                f.style.opacity = Math.random() * 0.5 + 0.2;
+                f.style.left = Math.random() * 100 + 'vw';
+                f.style.animation = `snowFall ${Math.random()*5+5}s linear infinite`;
+                f.style.fontSize = Math.random()*20+10 + 'px';
+                bg.appendChild(f);
+            }
+            const style = document.createElement('style');
+            style.innerHTML = `@keyframes snowFall { from { transform: translateY(-10vh); } to { transform: translateY(110vh); } }`;
+            document.head.appendChild(style);
+        }
+
+        function startBattle() {
+            document.getElementById('game-intro').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            document.getElementById('score').innerText = '0';
+
+            state.score = 0;
+            state.qIdx = 0;
+            state.list = [...questions].sort(() => Math.random() - 0.5).slice(0, 10);
+            
+            clearDamage();
+            
+            const vol = document.getElementById('volumeSlider').value;
+            bgMusic.volume = vol;
+            sfxRight.volume = vol;
+            sfxWrong.volume = vol;
+
+            playSound(bgMusic);
+            
+            sfxRight.play().then(() => { sfxRight.pause(); sfxRight.currentTime = 0; }).catch(()=>{});
+            sfxWrong.play().then(() => { sfxWrong.pause(); sfxWrong.currentTime = 0; }).catch(()=>{});
+            
+            initScene();
+            nextRound();
+        }
+
+        function clearDamage() {
+            document.getElementById('splat').classList.remove('visible');
+            document.getElementById('cracks-container').innerHTML = '';
+        }
+
+        function nextRound() {
+            if(state.qIdx >= state.list.length) return endGame();
+
+            state.active = true;
+            const q = state.list[state.qIdx];
+            
+            document.getElementById('question').innerHTML = q.t.replace('___', '<span class="text-blue-500 border-b-2 border-dashed border-blue-400">?</span>');
+            
+            const bar = document.getElementById('timer');
+            bar.className = 'timer-frozen';
+            bar.style.width = '100%';
+            
+            document.querySelectorAll('.snow-spot').forEach(s => s.classList.remove('active'));
+            document.querySelectorAll('.snowman-wrapper').forEach(w => w.innerHTML = '');
+            
+            clearTimeout(state.iceTimer);
+            clearTimeout(state.timer);
+
+            state.iceTimer = setTimeout(() => {
+                if(!state.active) return;
+                
+                bar.className = 'timer-melting';
+                void bar.offsetWidth;
+                bar.style.width = '0%';
+
+                spawnSnowmen(q.a);
+
+                state.timer = setTimeout(() => {
+                    if(state.active) failRound();
+                }, ANSWER_TIME); 
+
+            }, DELAY_TIME);
+        }
+
+        function spawnSnowmen(correctAnswer) {
+            const spotIndices = [0,1,2,3,4,5,6].sort(() => Math.random() - 0.5).slice(0, 2);
+            
+            const targets = [
+                { txt: 'was', type: correctAnswer === 'was' ? 'correct' : 'wrong' },
+                { txt: 'were', type: correctAnswer === 'were' ? 'correct' : 'wrong' }
+            ].sort(() => Math.random() - 0.5);
+
+            targets.forEach((t, i) => {
+                const spot = document.getElementById(`spot-${spotIndices[i]}`);
+                const wrapper = spot.querySelector('.snowman-wrapper');
+                
+                spot.classList.add('active'); 
+                
+                wrapper.dataset.type = t.txt;
+                wrapper.innerHTML = `
+                    <div class="snowman-sign">${t.txt.toUpperCase()}</div>
+                    <div class="snowman-body">☃️</div>
+                `;
+                
+                wrapper.onmousedown = (e) => handleHit(e, t.type, wrapper);
+                wrapper.ontouchstart = (e) => { e.preventDefault(); handleHit(e.touches[0], t.type, wrapper); };
+            });
+        }
+
+        function handleHit(e, type, el) {
+            if(!state.active) return;
+            state.active = false;
+            clearTimeout(state.timer);
+            clearTimeout(state.iceTimer);
+
+            const targetRect = el.getBoundingClientRect();
+            const targetX = targetRect.left + targetRect.width / 2;
+            const targetY = targetRect.top + targetRect.height / 2;
+
+            const ball = document.createElement('div');
+            ball.className = 'player-throw';
+            ball.style.left = '50%';
+            ball.style.top = '100%';
+            ball.style.transform = 'translate(-50%, 0) scale(1.5)';
+            document.getElementById('app').appendChild(ball);
+
+            void ball.offsetWidth;
+
+            requestAnimationFrame(() => {
+                ball.style.left = targetX + 'px';
+                ball.style.top = targetY + 'px';
+                ball.style.transform = 'translate(-50%, -50%) scale(0.4) rotate(720deg)'; 
+            });
+
+            setTimeout(() => {
+                ball.remove();
+                createSnowballImpact(targetX, targetY);
+
+                if(type === 'correct') {
+                    success();
+                } else {
+                    failRound();
+                }
+            }, 400);
+        }
+
+        function createSnowballImpact(x, y) {
+            const puff = document.createElement('div');
+            puff.className = 'impact-puff';
+            puff.style.left = x + 'px';
+            puff.style.top = y + 'px';
+            document.getElementById('app').appendChild(puff);
+            setTimeout(() => puff.remove(), 300);
+
+            for(let i=0; i<8; i++) {
+                const p = document.createElement('div');
+                p.style.position = 'fixed';
+                p.style.width = Math.random() * 10 + 5 + 'px';
+                p.style.height = p.style.width;
+                p.style.background = 'white';
+                p.style.borderRadius = '50%';
+                p.style.left = x + 'px';
+                p.style.top = y + 'px';
+                p.style.zIndex = '102';
+                p.style.pointerEvents = 'none';
+                
+                const angle = Math.random() * Math.PI * 2;
+                const velocity = Math.random() * 50 + 20;
+                
+                const anim = p.animate([
+                    { transform: `translate(0,0) scale(1)`, opacity: 1 },
+                    { transform: `translate(${Math.cos(angle)*velocity}px, ${Math.sin(angle)*velocity}px) scale(0)`, opacity: 0 }
+                ], { duration: 400, easing: 'ease-out' });
+                
+                document.getElementById('app').appendChild(p);
+                anim.onfinish = () => p.remove();
+            }
+        }
+
+        function success() {
+            state.score++;
+            document.getElementById('score').innerText = state.score;
+            playSound(sfxRight);
+            
+            document.querySelectorAll('.snow-spot').forEach(s => s.classList.remove('active'));
+
+            setTimeout(() => {
+                state.qIdx++;
+                nextRound();
+            }, 1000);
+        }
+
+        function failRound() {
+            state.active = false;
+            document.querySelectorAll('.snow-spot').forEach(s => s.classList.remove('active'));
+
+            const atk = document.createElement('div');
+            atk.className = 'incoming-snowball';
+            document.body.appendChild(atk);
+
+            setTimeout(() => {
+                playSound(sfxWrong);
+
+                document.getElementById('game-body').classList.add('shake-screen');
+                setTimeout(() => document.getElementById('game-body').classList.remove('shake-screen'), 500);
+
+                document.getElementById('splat').classList.add('visible');
+                createRandomCracks();
+                createBlueParticles();
+
+                const q = state.list[state.qIdx];
+                document.getElementById('question').innerHTML = q.t.replace('___', `<span class="text-red-500 font-bold">${q.a.toUpperCase()}</span>`);
+
+                // Показываем объяснение после того, как снежок попал в экран
+                setTimeout(() => {
+                    atk.remove();
+                    clearDamage();
+                    
+                    document.getElementById('expl-text').innerHTML = `<b>Правильный ответ: ${q.a.toUpperCase()}</b><br><br>${q.expl}`;
+                    document.getElementById('explanation-modal').classList.remove('hidden');
+                }, 3000);
+
+            }, 550);
+        }
+
+        // Кнопка продолжения после объяснения
+        function closeExplanation() {
+            document.getElementById('explanation-modal').classList.add('hidden');
+            state.qIdx++;
+            nextRound();
+        }
+
+        function createRandomCracks() {
+            const container = document.getElementById('cracks-container');
+            container.innerHTML = '';
+            for(let i=0; i<3; i++) {
+                const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+                svg.classList.add('screen-crack-item');
+                svg.setAttribute('viewBox', '0 0 200 200');
+                svg.style.left = `${Math.random() * 70 + 10}%`;
+                svg.style.top = `${Math.random() * 70 + 10}%`;
+                svg.style.setProperty('--rot', `${Math.random()*360}deg`);
+
+                const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+                use.setAttributeNS("http://www.w3.org/1999/xlink", "href", "#crack-template");
+                svg.appendChild(use);
+                container.appendChild(svg);
+                requestAnimationFrame(() => svg.classList.add('visible'));
+            }
+        }
+
+        function createBlueParticles() {
+            const colors = ['#3b82f6', '#60a5fa', '#93c5fd', '#2563eb'];
+            for(let i=0; i<20; i++) {
+                const p = document.createElement('div');
+                p.className = 'blue-particle';
+                p.innerHTML = '❄';
+                p.style.color = colors[Math.floor(Math.random()*colors.length)];
+                p.style.left = '50%';
+                p.style.top = '50%';
+                p.style.setProperty('--tx', (Math.random()*400 - 200) + 'px');
+                p.style.setProperty('--ty', (Math.random()*400 - 200) + 'px');
+                document.body.appendChild(p);
+                setTimeout(() => p.remove(), 1000);
+            }
+        }
+
+        function endGame() {
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('results-screen').classList.remove('hidden');
+            
+            const total = state.list.length;
+            const pct = (state.score / total) * 100;
+            
+            document.getElementById('res-correct').innerText = state.score;
+            document.getElementById('res-total').innerText = total;
+
+            let grade = 2;
+            let cls = 'grade-2';
+            if(pct >= 85) { grade = 5; cls = 'grade-5'; }
+            else if(pct >= 70) { grade = 4; cls = 'grade-4'; }
+            else if(pct >= 50) { grade = 3; cls = 'grade-3'; }
+
+            const gEl = document.getElementById('final-grade');
+            gEl.innerText = grade;
+            gEl.className = `text-7xl font-['Fredoka_One'] my-2 ${cls}`;
+
+            // Показываем секретное слово, если оценка "5"
+            if (grade === 5) {
+                document.getElementById('secret-word-container').classList.remove('hidden');
+            }
+        }
+
+        function revealSecret() {
+            document.getElementById('btn-secret').classList.add('hidden');
+            document.getElementById('secret-word-display').classList.remove('hidden');
+        }
+
+        function toggleCriteria() {
+            document.getElementById('criteria-modal').classList.toggle('hidden');
+        }
+
+        initScene();
+    </script>
+</body>
+</html>
